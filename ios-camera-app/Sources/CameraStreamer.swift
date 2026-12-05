@@ -8,6 +8,8 @@ final class CameraStreamer: NSObject, ObservableObject, AVCaptureVideoDataOutput
     @Published var isFrontCamera = true
     @Published var isTorchOn = false
     @Published var isHighQuality = true
+    @Published var zoomFactor: CGFloat = 1.0
+    @Published var maxZoomFactor: CGFloat = 5.0
     @Published var currentFps = 0
     @Published var statusMessage = "พร้อมเชื่อมต่อ"
     @Published var permissionDenied = false
@@ -30,8 +32,8 @@ final class CameraStreamer: NSObject, ObservableObject, AVCaptureVideoDataOutput
 
     private lazy var urlSession: URLSession = {
         let cfg = URLSessionConfiguration.ephemeral
-        cfg.timeoutIntervalForRequest = 1.5
-        cfg.timeoutIntervalForResource = 2.0
+        cfg.timeoutIntervalForRequest = 2.5
+        cfg.timeoutIntervalForResource = 3.5
         cfg.httpMaximumConnectionsPerHost = 2
         return URLSession(configuration: cfg)
     }()
@@ -63,7 +65,7 @@ final class CameraStreamer: NSObject, ObservableObject, AVCaptureVideoDataOutput
         sessionQueue.async { [weak self] in
             guard let self = self else { return }
             self.session.beginConfiguration()
-            self.session.sessionPreset = self.isHighQuality ? .hd1280x720 : .vga640x480
+            self.session.sessionPreset = self.isHighQuality ? .hd1920x1080 : .hd1280x720
 
             let position: AVCaptureDevice.Position = self.isFrontCamera ? .front : .back
             if let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: position) {
@@ -76,6 +78,23 @@ final class CameraStreamer: NSObject, ObservableObject, AVCaptureVideoDataOutput
                     if self.session.canAddInput(input) {
                         self.session.addInput(input)
                         self.videoInput = input
+                    }
+
+                    try device.lockForConfiguration()
+                    if device.isFocusModeSupported(.continuousAutoFocus) {
+                        device.focusMode = .continuousAutoFocus
+                    }
+                    if device.isExposureModeSupported(.continuousAutoExposure) {
+                        device.exposureMode = .continuousAutoExposure
+                    }
+                    let allowedMax = min(device.activeFormat.videoMaxZoomFactor, 5.0)
+                    let clampedZoom = min(max(1.0, self.zoomFactor), allowedMax)
+                    device.videoZoomFactor = clampedZoom
+                    device.unlockForConfiguration()
+
+                    DispatchQueue.main.async {
+                        self.maxZoomFactor = max(1.5, allowedMax)
+                        self.zoomFactor = clampedZoom
                     }
                 } catch {
                     DispatchQueue.main.async {
@@ -109,11 +128,30 @@ final class CameraStreamer: NSObject, ObservableObject, AVCaptureVideoDataOutput
         }
     }
 
+    func setZoom(_ factor: CGFloat) {
+        let clamped = min(max(1.0, factor), maxZoomFactor)
+        DispatchQueue.main.async {
+            self.zoomFactor = clamped
+        }
+        sessionQueue.async { [weak self] in
+            guard let self = self, let device = self.videoDevice else { return }
+            let hardwareMax = min(device.activeFormat.videoMaxZoomFactor, 5.0)
+            let finalZoom = min(max(1.0, clamped), hardwareMax)
+            do {
+                try device.lockForConfiguration()
+                device.videoZoomFactor = finalZoom
+                device.unlockForConfiguration()
+            } catch {
+            }
+        }
+    }
+
     func switchCamera() {
         isFrontCamera.toggle()
         if isFrontCamera {
             isTorchOn = false
         }
+        zoomFactor = 1.0
         configureSession()
     }
 
@@ -189,7 +227,7 @@ final class CameraStreamer: NSObject, ObservableObject, AVCaptureVideoDataOutput
 
         let ciImage = CIImage(cvPixelBuffer: pixelBuffer)
         let colorSpace = CGColorSpaceCreateDeviceRGB()
-        let quality: CGFloat = isHighQuality ? 0.68 : 0.55
+        let quality: CGFloat = isHighQuality ? 0.86 : 0.78
 
         guard let jpegData = ciContext.jpegRepresentation(
             of: ciImage,
