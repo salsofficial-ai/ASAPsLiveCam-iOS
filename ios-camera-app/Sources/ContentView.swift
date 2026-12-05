@@ -35,6 +35,7 @@ struct ContentView: View {
     @StateObject private var streamer = CameraStreamer()
     @AppStorage("pcHostIp") private var pcHostIp = "192.168.1.100:8765"
     @FocusState private var ipFieldFocused: Bool
+    @State private var pinchBaseZoom: CGFloat = 1.0
 
     var body: some View {
         ZStack {
@@ -42,6 +43,15 @@ struct ContentView: View {
 
             CameraPreviewView(session: streamer.session)
                 .ignoresSafeArea()
+                .gesture(
+                    MagnificationGesture()
+                        .onChanged { value in
+                            streamer.setZoom(pinchBaseZoom * value)
+                        }
+                        .onEnded { _ in
+                            pinchBaseZoom = streamer.zoomFactor
+                        }
+                )
                 .onTapGesture {
                     ipFieldFocused = false
                 }
@@ -63,11 +73,11 @@ struct ContentView: View {
                     Button {
                         streamer.toggleQuality()
                     } label: {
-                        Text(streamer.isHighQuality ? "HD 720p" : "SD 480p")
+                        Text(streamer.isHighQuality ? "FHD 1080p" : "HD 720p")
                             .font(.caption2.weight(.bold))
                             .padding(.horizontal, 10)
                             .padding(.vertical, 5)
-                            .background(.white.opacity(0.16), in: Capsule())
+                            .background(.white.opacity(0.18), in: Capsule())
                             .foregroundStyle(.white)
                     }
                 }
@@ -81,6 +91,42 @@ struct ContentView: View {
 
                 // Bottom Liquid Glass Control Card
                 VStack(spacing: 12) {
+                    // Zoom Quick Buttons + Slider
+                    HStack(spacing: 8) {
+                        ForEach([1.0, 2.0, 3.0], id: \.self) { preset in
+                            if CGFloat(preset) <= streamer.maxZoomFactor + 0.01 {
+                                let isActive = abs(streamer.zoomFactor - CGFloat(preset)) < 0.25
+                                Button {
+                                    pinchBaseZoom = CGFloat(preset)
+                                    streamer.setZoom(CGFloat(preset))
+                                } label: {
+                                    Text("\(Int(preset))x")
+                                        .font(.caption2.weight(.bold))
+                                        .frame(width: 34, height: 28)
+                                        .background(isActive ? Color.pink.opacity(0.85) : Color.white.opacity(0.16), in: Capsule())
+                                        .foregroundStyle(.white)
+                                }
+                            }
+                        }
+
+                        Slider(
+                            value: Binding(
+                                get: { Double(streamer.zoomFactor) },
+                                set: { newVal in
+                                    pinchBaseZoom = CGFloat(newVal)
+                                    streamer.setZoom(CGFloat(newVal))
+                                }
+                            ),
+                            in: 1.0...Double(max(1.5, streamer.maxZoomFactor))
+                        )
+                        .tint(.pink)
+
+                        Text(String(format: "%.1fx", Double(streamer.zoomFactor)))
+                            .font(.caption.monospacedDigit().weight(.bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 40, alignment: .trailing)
+                    }
+
                     HStack(spacing: 10) {
                         Image(systemName: "desktopcomputer")
                             .foregroundStyle(.pink)
@@ -127,6 +173,7 @@ struct ContentView: View {
                         }
 
                         Button {
+                            pinchBaseZoom = 1.0
                             streamer.switchCamera()
                         } label: {
                             Image(systemName: "arrow.triangle.2.circlepath.camera.fill")
