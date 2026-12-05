@@ -11,12 +11,25 @@ targets:
       - path: Sources
     info:
       path: Info.plist
+      properties:
+        CFBundleDisplayName: ASAPs Live Cam
+        LSRequiresIPhoneOS: true
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        NSCameraUsageDescription: "ใช้กล้อง iPhone เพื่อส่งภาพสดเข้าแอป Winter Live Frame Studio บนคอมพิวเตอร์"
+        NSLocalNetworkUsageDescription: "ใช้เครือข่าย Wi-Fi ภายในบ้านเพื่อส่งภาพกล้องไปยังคอมพิวเตอร์"
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+          NSAllowsArbitraryLoads: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.asapslive.cam
         PRODUCT_NAME: ASAPsLiveCam
-        MARKETING_VERSION: "1.0.0"
-        CURRENT_PROJECT_VERSION: "1"
+        MARKETING_VERSION: "1.0.1"
+        CURRENT_PROJECT_VERSION: "2"
         SWIFT_VERSION: "5.0"
         TARGETED_DEVICE_FAMILY: "1"
         GENERATE_INFOPLIST_FILE: NO
